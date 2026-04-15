@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>5의 짝꿍 찾기 - 최적화 버전</title>
+    <style>
+        :root { --main-bg: #1a1a2e; --tile-bg: #ffffff; --highlight: #ffcc00; --grid-line: #0f3460; }
+        
+        .step-0 { background: #333d4b; color: #888; }
+        .step-1 { background: #ffeb3b; color: #000; }
+        .step-2 { background: #ff9800; color: #fff; }
+        .step-3 { background: #4caf50; color: #fff; }
+        .step-4 { background: #00f2fe; color: #000; box-shadow: 0 0 10px #00f2fe; border: 2px solid #fff; }
+        
+        body { 
+            font-family: 'Nanum Gothic', sans-serif; background-color: var(--main-bg); color: white; 
+            margin: 0; padding: 0; overflow: hidden; height: 100vh;
+            display: flex; flex-direction: column; align-items: center; 
+            touch-action: manipulation;
+        }
+
+        #intro-page, #result-page {
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            height: 100vh; width: 100%; position: absolute; top: 0; left: 0; z-index: 100; background: var(--main-bg);
+        }
+
+        #game-page { 
+            display: none; width: 100%; height: 100vh; 
+            padding: 5px; box-sizing: border-box; 
+            display: flex; flex-direction: column;
+        }
+
+        .info { 
+            width: 100%; max-width: 550px; display: flex; justify-content: space-between; 
+            padding: 10px; font-size: 1.1rem; font-weight: bold; margin: 0 auto;
+        }
+
+        .game-layout { 
+            display: flex; flex-direction: row; justify-content: center; 
+            gap: 8px; width: 100%; max-width: 550px; flex: 1; margin: 0 auto; min-height: 0;
+        }
+
+        .grid { 
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; 
+            background: var(--grid-line); padding: 6px; border-radius: 12px;
+            flex: 2.5; align-content: center;
+        }
+
+        .tile { 
+            background: var(--tile-bg); border-radius: 8px; display: flex; justify-content: center; align-items: center; 
+            font-size: 1.8rem; font-weight: 900; color: #333; transition: all 0.2s;
+            aspect-ratio: 1 / 1; cursor: pointer;
+        }
+        
+        .tile.hidden { opacity: 0; visibility: hidden; transform: scale(0.3); pointer-events: none; }
+        .tile.selected { background: var(--highlight); transform: scale(1.05); z-index: 2; box-shadow: 0 0 15px var(--highlight); }
+
+        .mission-board { 
+            flex: 1.5; display: flex; flex-direction: column; gap: 5px;
+        }
+
+        .mission-item { 
+            border-radius: 8px; font-size: 1rem;
+            display: flex; justify-content: center; align-items: center; 
+            font-weight: bold; text-align: center; flex: 1;
+            white-space: nowrap; padding: 0 5px;
+        }
+
+        /* 미션 내부 텍스트 강조 */
+        .mission-item span.pair-num { font-size: 1.5rem; margin-left: 5px; }
+
+        .guide-box { 
+            font-size: 1.1rem; color: var(--highlight); margin: 8px 0; 
+            font-weight: bold; height: 30px; text-align: center;
+        }
+        
+        .btn { 
+            padding: 15px 40px; font-size: 1.3rem; border-radius: 35px; border: none; 
+            background: linear-gradient(45deg, #ffcc00, #ff9900); color: white; 
+            font-weight: bold; cursor: pointer;
+        }
+
+        .dot-container { display: grid; grid-template-columns: repeat(3, 1fr); width: 70%; aspect-ratio: 1/1; }
+        .dot { width: 8px; height: 8px; background-color: #333; border-radius: 50%; align-self: center; justify-self: center; }
+
+        .restart-btn {
+            padding: 8px 15px; border-radius: 8px; background: #333; color: #ccc; 
+            border: 1px solid #555; cursor: pointer; margin-bottom: 5px;
+        }
+
+        @media (min-width: 600px) {
+            .mission-item { font-size: 1.2rem; }
+            .mission-item span.pair-num { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="intro-page">
+        <h1 style="font-size: 2.2rem; color: var(--highlight); margin-bottom: 5px;">🔢 5의 짝꿍 찾기</h1>
+        <button class="btn" onclick="startGame()">게임 시작</button>
+    </div>
+
+    <div id="result-page" style="display: none;">
+        <h1 style="font-size: 2.5rem; color: var(--highlight); margin-bottom: 10px;">완벽해요! 🏅</h1>
+        <button class="btn" onclick="backToIntro()">처음 화면으로</button>
+    </div>
+
+    <div id="game-page" style="display: none;">
+        <div class="info">
+            <span>LV <span id="level-txt" style="color:var(--highlight)">1</span></span>
+            <span>⏱ <span id="time-txt">120</span>s</span>
+            <span>🔋 <span id="score-txt">0</span>/32</span>
+        </div>
+        <div class="game-layout">
+            <div id="grid" class="grid"></div>
+            <div id="m-board" class="mission-board"></div>
+        </div>
+        <div id="guide" class="guide-box">숫자를 골라보세요!</div>
+        <div style="text-align: center; padding-bottom: 10px;">
+            <button class="restart-btn" onclick="initGame()">레벨 재시작</button>
+        </div>
+    </div>
+
+    <script>
+        let level = 1; let score = 0; let timeLeft = 120; let timer = null; let selected = null;
+        let missionCounts = {1:0, 2:0, 3:0, 4:0}; 
+        const colors = { 1: '#FF5252', 4: '#FF5252', 2: '#4facfe', 3: '#4facfe' };
+
+        function startGame() {
+            level = 1;
+            document.getElementById('intro-page').style.display = 'none';
+            document.getElementById('result-page').style.display = 'none';
+            document.getElementById('game-page').style.display = 'flex';
+            initGame();
+        }
+
+        function backToIntro() {
+            document.getElementById('result-page').style.display = 'none';
+            document.getElementById('intro-page').style.display = 'flex';
+        }
+
+        function initMissionBoard() {
+            const board = document.getElementById('m-board');
+            board.innerHTML = '';
+            for(let i=1; i<=4; i++) {
+                const item = document.createElement('div');
+                item.className = 'mission-item step-0';
+                item.id = `m-${i}`;
+                item.innerHTML = `${i}의 짝 <span class="pair-num">${5-i}</span>`;
+                board.appendChild(item);
+                missionCounts[i] = 0;
+            }
+        }
+
+        function initGame() {
+            clearInterval(timer);
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            score = 0;
+            selected = null;
+            initMissionBoard();
+            setGuide("첫 숫자를 선택하세요!");
+            
+            timeLeft = (level === 1) ? 120 : (level === 2) ? 100 : 90;
+            updateUI();
+            
+            let nums = [];
+            for(let i=1; i<=4; i++) { for(let j=0; j<8; j++) nums.push(i); }
+            nums.sort(() => Math.random() - 0.5);
+            
+            nums.forEach(n => {
+                const div = document.createElement('div');
+                div.className = 'tile';
+                div.dataset.val = n;
+                if(level < 3) div.innerText = n;
+                if(level === 1) div.style.color = colors[n];
+                if(level === 3) div.appendChild(createDiceDots(n));
+                
+                div.onclick = () => handleSelect(div);
+                grid.appendChild(div);
+            });
+            timer = setInterval(() => { 
+                timeLeft--; 
+                updateUI(); 
+                if(timeLeft <= 0) { clearInterval(timer); alert("시간 종료!"); initGame(); }
+            }, 1000);
+        }
+
+        function handleSelect(el) {
+            if(el.classList.contains('hidden')) return;
+            const val = parseInt(el.dataset.val);
+
+            if(!selected) {
+                if(missionCounts[val] >= 4) {
+                    setGuide(`${val}은 마스터! 다른 수 선택`);
+                    return;
+                }
+                selected = el;
+                el.classList.add('selected');
+                setGuide(`${val}의 짝 [ ${5-val} ]은 어디?`);
+            } else {
+                if(el === selected) {
+                    el.classList.remove('selected');
+                    selected = null;
+                    setGuide("다시 골라보세요.");
+                    return;
+                }
+
+                const v1 = parseInt(selected.dataset.val);
+                if(v1 + val === 5) {
+                    missionCounts[v1]++;
+                    updateMissionItem(v1);
+                    const t1 = selected; const t2 = el;
+                    setTimeout(() => { t1.classList.add('hidden'); t2.classList.add('hidden'); }, 100);
+                    score += 2;
+                    setGuide("딩동댕! 정답입니다.");
+                    if(score === 32) endGame(true);
+                } else {
+                    setGuide("틀렸어요! 합이 5가 아님!");
+                    const p = selected; const c = el;
+                    c.classList.add('selected');
+                    setTimeout(() => { p.classList.remove('selected'); c.classList.remove('selected'); }, 400);
+                }
+                selected = null;
+            }
+        }
+
+        function updateMissionItem(num) {
+            const item = document.getElementById(`m-${num}`);
+            const count = Math.min(missionCounts[num], 4);
+            item.className = `mission-item step-${count}`;
+            if(count === 4) item.innerHTML = `${num} 짝 완성!`;
+        }
+
+        function createDiceDots(n) {
+            const container = document.createElement('div');
+            container.className = 'dot-container';
+            const pos = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8] };
+            for(let i=0; i<9; i++) {
+                const d = document.createElement('div');
+                if(pos[n].includes(i)) d.className = 'dot';
+                container.appendChild(d);
+            }
+            return container;
+        }
+
+        function setGuide(txt) { document.getElementById('guide').innerText = txt; }
+        function updateUI() {
+            document.getElementById('level-txt').innerText = level;
+            document.getElementById('time-txt').innerText = timeLeft;
+            document.getElementById('score-txt').innerText = score;
+        }
+
+        function endGame(win) {
+            clearInterval(timer);
+            if(win) {
+                if(level < 3) {
+                    setGuide(`성공! 다음 레벨로 넘어갑니다.`);
+                    setTimeout(() => { level++; initGame(); }, 1200);
+                } else {
+                    setTimeout(() => {
+                        document.getElementById('game-page').style.display = 'none';
+                        document.getElementById('result-page').style.display = 'flex';
+                    }, 800);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
